@@ -1,0 +1,55 @@
+{
+  "name": "hernpx",
+  "version": "0.0.1",
+  "description": "A browser workspace for Herdr cores. Run coding agents locally or on remote machines.",
+  "type": "module",
+  "bin": {
+    "hernpx": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "keywords": [
+    "herdr",
+    "herdr-core",
+    "terminal",
+    "agents",
+    "workspace",
+    "npx"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vineetshaw2008-bot/hernpx.git"
+  },
+  "homepage": "https://github.com/vineetshaw2008-bot/hernpx#readme",
+  "bugs": {
+    "url": "https://github.com/vineetshaw2008-bot/hernpx/issues"
+  },
+  "scripts": {
+    "build": "npm run build:server && npm run build:web",
+    "build:server": "tsc -p tsconfig.json",
+    "build:web": "vite build",
+    "prepack": "npm run build",
+    "start": "node dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.0",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "preact": "^10.25.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

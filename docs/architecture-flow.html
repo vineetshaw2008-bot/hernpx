@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body {
+    font-family: var(--font-sans);
+    color: var(--foreground);
+    font-size: var(--font-size);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .viz { width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .eyebrow { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted-foreground); font-weight: 650; }
+  h1 { margin: 3px 0 0; font-size: 20px; line-height: 1.15; letter-spacing: -.02em; }
+  .lede { margin: 6px 0 0; color: var(--muted-foreground); font-size: 12px; max-width: 64ch; }
+  .lede b { color: var(--foreground); font-weight: 600; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    appearance: none; border: 1px solid var(--border); background: transparent;
+    color: var(--muted-foreground); font: inherit; font-size: 11px; font-weight: 550;
+    padding: 5px 9px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  }
+  .tab:hover { background: var(--accent); color: var(--foreground); }
+  .tab[aria-selected="true"] { background: var(--surface-selected); border-color: var(--foreground); color: var(--foreground); }
+
+  .stack { display: flex; flex-direction: column; }
+  .layer {
+    display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 9px;
+    align-items: stretch; transition: opacity .18s ease;
+  }
+  .layer[data-actor="client"] { --actor: var(--chart-2); }
+  .layer[data-actor="server"] { --actor: var(--chart-1); }
+  .layer[data-actor="core"]   { --actor: var(--chart-3); }
+  .layer[data-actor="agents"] { --actor: var(--chart-5); }
+  .layer.is-cold { opacity: .42; }
+
+  .rail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding-top: 2px; }
+  .rail .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--actor); flex: none; }
+  .rail .name { font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); font-weight: 650; writing-mode: vertical-rl; transform: rotate(180deg); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 9px 11px; min-width: 0; position: relative;
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  .layer.is-hot .card { border-color: var(--actor); box-shadow: inset 3px 0 0 var(--actor); }
+  .who { font-size: 10px; color: var(--muted-foreground); letter-spacing: .02em; }
+  .what { font-size: 12.5px; margin-top: 1px; line-height: 1.35; }
+  .what b { font-weight: 650; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chip {
+    font-family: var(--font-mono); font-size: 9.5px; color: var(--muted-foreground);
+    background: var(--surface-recessed); border: 1px solid var(--border);
+    border-radius: 5px; padding: 1px 5px; line-height: 1.45; white-space: nowrap;
+  }
+  .chain { font-size: 10px; color: var(--subtle-foreground); margin-top: 5px; }
+
+  .flow { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 9px; height: 25px; }
+  .flow .link { display: flex; align-items: center; gap: 7px; padding-left: 11px; min-width: 0; }
+  .flow .line { width: 1px; height: 100%; background: var(--border); position: relative; flex: none; }
+  .flow .line::after { content: ""; position: absolute; bottom: 0; left: -2.5px; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid var(--border); }
+  .flow .tag { font-size: 9.5px; color: var(--subtle-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .sync {
+    display: flex; flex-direction: column; gap: 3px;
+    border-left: 2px solid var(--border); padding: 2px 0 2px 10px;
+    font-family: var(--font-mono); font-size: 10px; color: var(--muted-foreground);
+  }
+  .sync b { color: var(--foreground); font-weight: 600; }
+  .sync .down { color: var(--chart-1); }
+  .sync .up { color: var(--chart-2); }
+
+  .steps {
+    background: var(--surface-recessed); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 12px;
+  }
+  .steps-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .verdict { font-size: 12.5px; font-weight: 650; letter-spacing: -.01em; }
+  #stepsList { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; counter-reset: step; }
+  #stepsList li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 7px; font-size: 11.5px; line-height: 1.35; }
+  #stepsList li::before { counter-increment: step; content: counter(step); color: var(--subtle-foreground); font-family: var(--font-mono); font-size: 9.5px; padding-top: 1px; }
+  .atag { display: inline-block; font-size: 8px; font-weight: 700; letter-spacing: .06em; padding: 0 4px; border-radius: 4px; margin-right: 5px; vertical-align: 1px; border: 1px solid currentColor; }
+  .atag.client { color: var(--chart-2); }
+  .atag.server { color: var(--chart-1); }
+  .atag.core { color: var(--chart-3); }
+  .atag.agents { color: var(--chart-5); }
+
+  .extra:empty { display: none; }
+  .peerflow, .remote {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(70px,1.2fr) minmax(0,1fr);
+    gap: 8px; align-items: stretch;
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 9px;
+    background: var(--card);
+  }
+  .peer, .host { background: var(--surface-recessed); border: 1px solid var(--border); border-radius: 7px; padding: 7px 8px; min-width: 0; }
+  .peer b, .host b { display: block; font-size: 11.5px; }
+  .peer span, .host span { display: block; font-family: var(--font-mono); font-size: 9.5px; color: var(--muted-foreground); margin-top: 2px; word-break: break-word; }
+  .route { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; text-align: center; min-width: 0; }
+  .route .r1 { font-family: var(--font-mono); font-size: 9px; color: var(--chart-2); }
+  .route .r2 { font-family: var(--font-mono); font-size: 9px; color: var(--chart-5); }
+  .route em { font-style: normal; font-size: 8.5px; color: var(--subtle-foreground); line-height: 1.25; max-width: 20ch; }
+  .wire { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 8.5px; color: var(--muted-foreground); gap: 2px; min-width: 0; }
+  .wire b { font-family: var(--font-mono); font-size: 9px; color: var(--foreground); font-weight: 600; }
+  .talknote { font-size: 10px; color: var(--muted-foreground); line-height: 1.4; margin-top: 6px; }
+  .talknote b { color: var(--foreground); font-weight: 600; }
+
+  .own { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ocard { border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; background: var(--card); min-width: 0; }
+  .ok { font-size: 8.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
+  .ocard h3 { font-size: 12px; margin: 2px 0 3px; letter-spacing: -.01em; }
+  .ocard p { margin: 0; font-size: 10.5px; color: var(--muted-foreground); line-height: 1.35; }
+  .ocard .no { margin-top: 5px; font-size: 9.5px; color: var(--subtle-foreground); border-top: 1px solid var(--border); padding-top: 5px; }
+  .ocard[data-c="client"] { border-top: 2px solid var(--chart-2); }
+  .ocard[data-c="core"] { border-top: 2px solid var(--chart-3); }
+  .ocard[data-c="agent"] { border-top: 2px solid var(--chart-5); }
+
+  .stops { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .stops-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .stop { min-width: 0; }
+  .stop .k { font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-foreground); }
+  .stop .v { font-size: 10px; line-height: 1.3; margin-top: 1px; }
+  .stop .v b { font-weight: 600; }
+
+  .machine { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .mgrid { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1.35fr); gap: 7px; align-items: center; }
+  .mbox { background: var(--surface-recessed); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; min-width: 0; }
+  .mbox b { display: block; font-size: 11px; }
+  .mbox span { display: block; font-size: 9.5px; color: var(--muted-foreground); margin-top: 1px; }
+  .mwire { text-align: center; font-size: 9px; color: var(--muted-foreground); font-family: var(--font-mono); }
+  .mnote { font-size: 10px; color: var(--muted-foreground); line-height: 1.4; }
+  .mnote b { color: var(--foreground); font-weight: 600; }
+
+  @media (max-width: 520px) {
+    h1 { font-size: 18px; }
+    .layer { grid-template-columns: 38px minmax(0, 1fr); gap: 7px; }
+    .flow { grid-template-columns: 38px minmax(0, 1fr); gap: 7px; height: 23px; }
+    .rail .name { font-size: 7.5px; }
+    .what { font-size: 11.5px; }
+    .own { grid-template-columns: 1fr; gap: 5px; }
+    .ocard { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 8px; align-items: baseline; padding: 7px 9px; }
+    .ocard .ok { grid-column: 1; }
+    .ocard h3 { grid-column: 2; margin: 0; font-size: 11.5px; }
+    .ocard p { grid-column: 2; font-size: 10px; }
+    .ocard .no { grid-column: 2; margin-top: 2px; padding-top: 3px; font-size: 9px; }
+    .stops-grid { grid-template-columns: 1fr 1fr; }
+    .mgrid { grid-template-columns: 1fr; }
+    .mwire { display: none; }
+    .peerflow, .remote { grid-template-columns: 1fr; }
+    .route { padding: 2px 0; }
+    .route em { max-width: 34ch; }
+    .wire { padding: 2px 0; }
+    .tab { font-size: 10px; padding: 4px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="viz" id="viz" data-scenario="stack">
+
+  <header>
+    <div class="eyebrow">Mental model · Herdr App + Core</div>
+    <h1>The app is the control room. Core is the runtime.</h1>
+    <p class="lede">The app draws the workspace and sends intent. <b>Core owns the processes.</b> Agents are just programs living inside core terminals. That is why closing the window does not stop the work.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Workflow scenarios">
+    <button class="tab" role="tab" aria-selected="true" data-s="stack">Stack</button>
+    <button class="tab" role="tab" aria-selected="false" data-s="workspace">Workspace</button>
+    <button class="tab" role="tab" aria-selected="false" data-s="spawn">Spawn</button>
+    <button class="tab" role="tab" aria-selected="false" data-s="talk">Agent ↔ agent</button>
+    <button class="tab" role="tab" aria-selected="false" data-s="close">Reopen</button>
+    <button class="tab" role="tab" aria-selected="false" data-s="remote">Remote</button>
+  </div>
+
+  <div class="stack" aria-label="Architecture layers">
+    <div class="layer is-hot" data-actor="client">
+      <div class="rail"><span class="dot"></span><span class="name">Client</span></div>
+      <div class="card">
+        <div class="who">Browser tab · or native Herdr App</div>
+        <div class="what"><b>Draws the workspace.</b> Turns clicks and keys into intent.</div>
+        <div class="chips"><span class="chip">spaces</span><span class="chip">tabs</span><span class="chip">panes</span><span class="chip">focus</span></div>
+        <div class="chain">Can close without killing work.</div>
+      </div>
+    </div>
+
+    <div class="flow"><div></div><div class="link"><span class="line"></span><span class="tag">local UI state · WebSocket in the web version</span></div></div>
+
+    <div class="layer is-hot" data-actor="server">
+      <div class="rail"><span class="dot"></span><span class="name">App</span></div>
+      <div class="card">
+        <div class="who">App logic · hernpx server (web version)</div>
+        <div class="what"><b>Owns workspace state.</b> Persists layout, authenticates, bridges streams, logs events.</div>
+        <div class="chips"><span class="chip">workspace.json</span><span class="chip">events.jsonl</span><span class="chip">auth</span><span class="chip">WS bridge</span></div>
+        <div class="chain">Native Herdr folds this layer into the app process.</div>
+      </div>
+    </div>
+
+    <div class="flow"><div></div><div class="link"><span class="line"></span><span class="tag">JSON-RPC + attach stream</span></div></div>
+
+    <div class="layer is-hot" data-actor="core">
+      <div class="rail"><span class="dot"></span><span class="name">Core</span></div>
+      <div class="card">
+        <div class="who">Herdr Core · hc daemon</div>
+        <div class="what"><b>Owns every terminal.</b> PTY, process lifetime, screen, scrollback, status, parent/child tree.</div>
+        <div class="chips"><span class="chip">terminal.*</span><span class="chip">events.subscribe</span><span class="chip">machines</span><span class="chip">doc.*</span></div>
+        <div class="chain">No concept of spaces, tabs, or layouts; at most an opaque doc.</div>
+      </div>
+    </div>
+
+    <div class="flow"><div></div><div class="link"><span class="line"></span><span class="tag">PTY stdin / stdout</span></div></div>
+
+    <div class="layer is-hot" data-actor="agents">
+      <div class="rail"><span class="dot"></span><span class="name">Work</span></div>
+      <div class="card">
+        <div class="who">Terminal programs · agents</div>
+        <div class="what"><b>Do the actual work.</b> opencode, Claude Code, shells, tests. Real OS processes with real RAM.</div>
+        <div class="chips"><span class="chip">opencode A</span><span class="chip">opencode B</span><span class="chip">tests</span></div>
+        <div class="chain">They use hc to reach core. They do not connect peer-to-peer.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sync" aria-label="Sync directions">
+    <span><span class="down">commands ↓</span>&nbsp; UI → server → core → PTY</span>
+    <span><span class="up">facts ↑</span>&nbsp; PTY output + status → core → events / attach → server → UI</span>
+  </div>
+
+  <div class="steps" aria-live="polite">
+    <div class="steps-head">
+      <span class="eyebrow">What happens</span>
+      <span class="verdict" id="verdict">The UI draws. Core runs. Agents work.</span>
+    </div>
+    <ol id="stepsList">
+      <li><span><span class="atag client">UI</span>You click a tab, split a pane, or start an agent.</span></li>
+      <li><span><span class="atag server">SERVER</span>The app/server updates workspace state and sends the intent to core.</span></li>
+      <li><span><span class="atag core">CORE</span>Core spawns or attaches terminals, then streams output and facts back.</span></li>
+      <li><span><span class="atag agents">AGENT</span>Each terminal program runs as a normal OS process on the core host.</span></li>
+    </ol>
+  </div>
+
+  <div class="extra" id="extra"></div>
+
+  <div class="own" aria-label="Who owns what">
+    <div class="ocard" data-c="client">
+      <div class="ok">App / client</div>
+      <h3>Workspace</h3>
+      <p>Spaces, tabs, pane tree, focus, theme, saved layout.</p>
+      <div class="no">Core does not know it exists.</div>
+    </div>
+    <div class="ocard" data-c="core">
+      <div class="ok">Herdr Core</div>
+      <h3>Runtime</h3>
+      <p>PTYs, processes, screens, labels, status, parent/child, machines.</p>
+      <div class="no">Survives the UI closing.</div>
+    </div>
+    <div class="ocard" data-c="agent">
+      <div class="ok">Agent process</div>
+      <h3>Work</h3>
+      <p>Model calls, context, edits, test runs, the task result.</p>
+      <div class="no">Dies with its own process.</div>
+    </div>
+  </div>
+
+  <div class="stops">
+    <div class="eyebrow">If one layer stops</div>
+    <div class="stops-grid">
+      <div class="stop"><div class="k">Window closes</div><div class="v">Core + agents <b>keep running</b>.</div></div>
+      <div class="stop"><div class="k">Server stops</div><div class="v">Terminals <b>keep running</b>; UI reconnects.</div></div>
+      <div class="stop"><div class="k">Core stops</div><div class="v">Terminals end. <b>Kept screens</b> recover, not memory.</div></div>
+      <div class="stop"><div class="k">Agent exits</div><div class="v">Only <b>that terminal</b> ends; core records it.</div></div>
+    </div>
+  </div>
+
+  <div class="machine">
+    <div class="eyebrow">Where the hardware goes</div>
+    <div class="mgrid">
+      <div class="mbox"><b>Browser host</b><span>Renderer. No agents inside.</span></div>
+      <div class="mwire">⇄</div>
+      <div class="mbox"><b>Core host</b><span>Core + one process per terminal / agent. CPU + RAM live here.</span></div>
+    </div>
+    <div class="mnote">The browser can sit on a 4 GB laptop while core and agents run on a remote box. <b>Moving the UI does not shrink agent CPU/RAM; moving core does.</b></div>
+  </div>
+
+</div>
+
+<script>
+  const ACTOR_LABEL = { client: "UI", server: "SERVER", core: "CORE", agents: "AGENT" };
+
+  const SCENARIOS = {
+    stack: {
+      verdict: "The UI draws. Core runs. Agents work.",
+      actors: ["client", "server", "core", "agents"],
+      steps: [
+        ["client", "You click a tab, split a pane, or start an agent."],
+        ["server", "The app/server updates workspace state and sends the intent to core."],
+        ["core", "Core spawns or attaches terminals, then streams output and facts back."],
+        ["agents", "Each terminal program runs as a normal OS process on the core host."]
+      ],
+      extra: ""
+    },
+    workspace: {
+      verdict: "A workspace is client state. Core never sees it.",
+      actors: ["client", "server"],
+      steps: [
+        ["client", "Create a space, tab, or split. Nothing is running yet."],
+        ["server", "The server saves the layout to workspace.json."],
+        ["server", "Only when a pane gets a terminal does core receive a request."],
+        ["core", "Core has no spaces, tabs, or layout objects to sync."]
+      ],
+      extra: ""
+    },
+    spawn: {
+      verdict: "\"Create agent\" means \"start a program in a core terminal.\"",
+      actors: ["client", "server", "core", "agents"],
+      steps: [
+        ["client", "You click New agent and pick a command, for example opencode."],
+        ["server", "Server calls terminal.run with the command and working directory."],
+        ["core", "Core allocates a PTY, starts the process, and owns its lifetime."],
+        ["agents", "The agent runs. It can report status via OSC 7501."],
+        ["server", "Server attaches the visible pane; core sends bytes to the browser."],
+        ["core", "If the UI closes, the PTY and the agent keep running."]
+      ],
+      extra: ""
+    },
+    talk: {
+      verdict: "Agent talk is terminal I/O routed by core. Not peer-to-peer.",
+      actors: ["core", "agents"],
+      steps: [
+        ["agents", "Agent A runs hc send t12 \"review the auth flow\". hc talks to core."],
+        ["core", "Core resolves t12 and writes the text + Enter into B's PTY."],
+        ["agents", "Agent B receives it as normal user input, like a person typed it."],
+        ["agents", "B replies with hc send t7 \"done\" or emits a parent note / status."],
+        ["core", "Core routes the reply, records status, and notifies A or the UI."],
+        ["agents", "hc wait t12 blocks A until B stops working; --children all waits for helpers."]
+      ],
+      extra: `
+        <div class="peerflow">
+          <div class="peer"><b>opencode A</b><span>t7 · parent</span></div>
+          <div class="route">
+            <span class="r1">hc send t12 →</span>
+            <em>core resolves the address and writes to the PTY</em>
+            <span class="r2">← hc send t7 / notes</span>
+          </div>
+          <div class="peer"><b>opencode B</b><span>t12 · child</span></div>
+        </div>
+        <div class="talknote"><b>Not automatic:</b> both run inside core terminals, and each must be told to use hc. Core moves text and tracks status; it does not merge their context.</div>`
+    },
+    close: {
+      verdict: "Closing the window does not close the factory.",
+      actors: ["core", "agents"],
+      steps: [
+        ["client", "The browser or app closes; its WebSocket ends."],
+        ["server", "Server stops attaching. Core and agents are untouched."],
+        ["core", "Reopen the UI: server asks core for terminal.list."],
+        ["server", "Workspace layout comes from disk; live terminals are merged in."],
+        ["server", "Only visible panes attach live. Background panes get a snapshot."],
+        ["core", "If core itself stops, normal terminals end. --keep restores a shell/screen, not agent memory."]
+      ],
+      extra: ""
+    },
+    remote: {
+      verdict: "Thin browser on the laptop. Heavy work on the core host.",
+      actors: ["client", "server", "core", "agents"],
+      steps: [
+        ["client", "The browser only renders terminal text and sends keys."],
+        ["server", "Server + core can run on a remote box instead of the laptop."],
+        ["core", "Core owns the PTYs and all agent processes there."],
+        ["agents", "Agents consume the remote box's CPU and RAM, not the laptop's."],
+        ["server", "The wire carries keystrokes and screen bytes, not agent memory."],
+        ["client", "Laptop RAM is mostly the browser. Agent RAM stays on the core host."]
+      ],
+      extra: `
+        <div class="remote">
+          <div class="host"><b>Laptop</b><span>browser · light</span></div>
+          <div class="wire"><b>WebSocket</b><span>keys ↓ · screen ↑</span></div>
+          <div class="host"><b>Core host</b><span>core + N agents · heavy</span></div>
+        </div>`
+    }
+  };
+
+  const viz = document.getElementById("viz");
+  const verdict = document.getElementById("verdict");
+  const list = document.getElementById("stepsList");
+  const extra = document.getElementById("extra");
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+
+  function select(key) {
+    const sc = SCENARIOS[key];
+    if (!sc) return;
+    viz.dataset.scenario = key;
+
+    tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.s === key)));
+    verdict.textContent = sc.verdict;
+
+    document.querySelectorAll(".layer").forEach(layer => {
+      const hot = sc.actors.includes(layer.dataset.actor);
+      layer.classList.toggle("is-hot", hot);
+      layer.classList.toggle("is-cold", !hot);
+    });
+
+    list.innerHTML = sc.steps.map(([actor, text]) =>
+      `<li><span><span class="atag ${actor}">${ACTOR_LABEL[actor]}</span>${text}</span></li>`
+    ).join("");
+
+    extra.innerHTML = sc.extra || "";
+  }
+
+  tabs.forEach(tab => tab.addEventListener("click", () => select(tab.dataset.s)));
+  select("stack");
+</script>
+</body>
+</html>
