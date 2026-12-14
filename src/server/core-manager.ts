@@ -52,7 +52,7 @@ export class CoreManager extends EventEmitter {
       const client = new CoreClient({ binary: this.binary, onLog: (line) => this.log(line) });
       const hello = await client.connect();
       this.client = client;
-      this.info = { coreId: hello.coreId, coreName: '', version: hello.version };
+      this.info = { coreId: hello.coreId, coreName: hello.coreName, version: hello.version };
       this.retryDelay = 1000;
 
       const sub = await client.subscribeEvents({});
@@ -135,7 +135,15 @@ export class CoreManager extends EventEmitter {
       line: opts.line,
       size: { cols: Math.max(1, opts.cols), rows: Math.max(1, opts.rows) },
     };
-    if (opts.name) params.name = opts.name;
+    const explicit = opts.name?.trim();
+    if (explicit) params.name = explicit;
+    else {
+      const first = opts.line.trim().split(/\s+/)[0] ?? '';
+      const base = first.startsWith('exec')
+        ? 'shell'
+        : first.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase().slice(0, 16) || 'term';
+      params.name = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    }
     if (opts.cwd) params.cwd = opts.cwd;
     const result = (await this.client.request('terminal.run', params)) as TerminalInfo;
     const summary = summarize(result);

@@ -114,6 +114,7 @@ export function App() {
                 if (pane) {
                   pane.terminal = { coreId: core?.coreId ?? '', address: msg.terminal.address };
                   pane.title = msg.terminal.name ?? undefined;
+                  if (tab.title === 'Welcome' || tab.title === 'Terminal') tab.title = msg.terminal.name ?? tab.title;
                   next.lastActiveTabId = tab.id;
                 }
               }

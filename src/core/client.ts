@@ -129,7 +129,7 @@ export class CoreClient extends EventEmitter {
     return this.framed && this.child !== null && !this.closed;
   }
 
-  async connect(timeoutMs = 20_000): Promise<{ version: string; coreId: string; methods: string[] }> {
+  async connect(timeoutMs = 20_000): Promise<{ version: string; coreId: string; coreName: string; methods: string[] }> {
     if (this.child) throw new Error('already connected');
     const child = spawn(this.opts.binary, ['connect'], {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -148,13 +148,13 @@ export class CoreClient extends EventEmitter {
 
     const hello = (await this.rawRequest('hello', { framed: true }, timeoutMs)) as {
       version: string;
-      core: { id: string };
+      core: { id: string; name: string };
       methods: string[];
     };
     this.framed = true;
     this.helloId = 0;
 
-    return { version: hello.version, coreId: hello.core?.id ?? 'unknown', methods: hello.methods ?? [] };
+    return { version: hello.version, coreId: hello.core?.id ?? 'unknown', coreName: hello.core?.name ?? '', methods: hello.methods ?? [] };
   }
 
   request(method: string, params: Json = {}, timeoutMs = 20_000): Promise<unknown> {
